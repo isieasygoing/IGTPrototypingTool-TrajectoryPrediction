@@ -273,6 +273,44 @@ public class Tool {
     }
 
     /**
+     * Returns the tool position (after applying tracking pose + visualisation matrix + offset).
+     */
+    public Vector3D getPos() {
+        return pos;
+    }
+
+    /**
+     * Forward direction of the needle in the same coordinate space as {@link #getPos()}.
+     * This is derived from the projection's rotation and points in the "forward" direction.
+     */
+    public Vector3D getNeedleDirection() {
+        // Projection direction is set in rotateMatrix().
+        Vector3D dir = projection.getDirection();
+        if (dir == null) {
+            // Fall back to default forward axis (-X) if we haven't rotated yet.
+            return new Vector3D(-1, 0, 0);
+        }
+        return new Vector3D(dir.getX(), dir.getY(), dir.getZ());
+    }
+
+    /**
+     * Computes the needle tip position (in the same coordinate space as {@link #getPos()}).
+     * @param tipOffsetMm distance from tool origin to needle tip in mm (along the forward direction)
+     */
+    public Vector3D getNeedleTipPos(double tipOffsetMm) {
+        Vector3D base = getPos();
+        if (base == null) return null;
+        // Defensive copies: avoid mutating the tool's internal position/direction vectors.
+        Vector3D p = new Vector3D(base.getX(), base.getY(), base.getZ());
+        Vector3D dir = getNeedleDirection();
+        if (dir == null) return p;
+        Vector3D d = new Vector3D(dir.getX(), dir.getY(), dir.getZ());
+        d.setMag(tipOffsetMm);
+        p.addLocal(d);
+        return p;
+    }
+
+    /**
      * Returns the name of the tool
      * @return name of the tool
      */
@@ -302,6 +340,20 @@ public class Tool {
      */
     public void addMeasurement(Measurement measurement) {
         measurements.add(measurement);
+    }
+
+    /**
+     * Transforms a point using the tool's transformation matrix and offset.
+     * @param point The point to transform
+     * @return The transformed point
+     */
+    public Vector3D transformPoint(Vector3D point) {
+        if (transformMatrix == null) return point;
+        Vector3D newPoint = transformMatrix.mult(point);
+        if (offsetVec != null) {
+            newPoint.addLocal(offsetVec);
+        }
+        return newPoint;
     }
 
     /**

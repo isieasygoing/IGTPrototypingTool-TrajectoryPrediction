@@ -50,11 +50,6 @@
             <Tab closable="false" fx:id="visualizationTab" text="Visualization" onSelectionChanged="#onChangeView">
                 <fx:include fx:id="visualization" source="VisualizationView.fxml"/>
             </Tab>
-
-            <Tab closable="false" fx:id="annotationTab" text="Annotation" onSelectionChanged="#onChangeView">
-                <fx:include fx:id="annotation" source="AnnotationView.fxml"/>
-            </Tab>
-
         </TabPane>
     </center>
     <bottom>
@@ -90,10 +85,14 @@
                 <!-- OpenIGTLink Traffic Light Circle -->
                 <Circle fx:id="igtLinkCircle" radius="10" fill="rgba(255,0,0,1.0)" stroke="black"/>
             </HBox>
-            <!-- Status Message -->
-            <Label fx:id="status" prefHeight="20.0" textAlignment="LEFT">
 
-            </Label>
+            <!-- Compact collision status per tool (always on) -->
+            <HBox fx:id="collisionStatusBox" spacing="10" alignment="CENTER"/>
+
+             <!-- Status Message -->
+             <Label fx:id="status" prefHeight="20.0" textAlignment="LEFT">
+
+             </Label>
         </HBox>
 
     </bottom>

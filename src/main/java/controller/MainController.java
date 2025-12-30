@@ -40,6 +40,9 @@ public class MainController implements Controller {
     VisualizationController visualizationController;
     @FXML
     Label status;
+    @FXML
+    private javafx.scene.layout.HBox collisionStatusBox;
+
     private FXMLLoader loader;
     private MeasurementController measurementController;
     private ThrombectomyController thrombectomyController;
@@ -65,7 +68,7 @@ public class MainController implements Controller {
     private Circle videoStatusCircle;
 
 
-    private int statusIndex = 0; // Tracks the current state
+    // private int statusIndex = 0; // Tracks the current state
 
 
 
@@ -121,16 +124,19 @@ public class MainController implements Controller {
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        registerController();
+        // Keep `status` for general app messages (errors, prompts).
+        // Collision status is shown separately so it can't get overwritten.
+        visualizationManager.injectStatusLabel(status);
+        visualizationManager.injectCollisionStatusBox(collisionStatusBox);
         trackingDataController.injectStatusLabel(status);
         trackingDataController.injectVisualizationManager(visualizationManager);
         trackingDataController.injectVisualizationController(visualizationController);
-        videoController.injectStatusLabel(status);
-        visualizationController.injectStatusLabel(status);
-        visualizationController.injectTrackingDataController(trackingDataController);
-        visualizationController.injectVisualizationManager(visualizationManager);
-        visualizationManager.injectStatusLabel(status);
 
+        visualizationController.injectStatusLabel(status);
+        visualizationController.injectVisualizationManager(visualizationManager);
+        visualizationController.injectTrackingDataController(trackingDataController);
+
+        videoController.injectStatusLabel(status);
         videoController.setMainController(this);
     }
 

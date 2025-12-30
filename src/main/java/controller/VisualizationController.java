@@ -75,7 +75,19 @@ public class VisualizationController implements Controller {
     @FXML
     CheckBox needleProjectionCB;
     @FXML
+    CheckBox enablePredictionCB;
+    @FXML
+    Slider predictionHorizonSlider;
+    @FXML
+    Label warningLabel;
+    @FXML
     Label selectedMatrixFile;
+    @FXML
+    Slider contactEpsSlider;
+    @FXML
+    Label predictionScaleLabel;
+    @FXML
+    ChoiceBox<String> directionStabilizationChoice;
     TrackingDataController trackingDataController;
     VisualizationManager visualizationManager;
     TrackingService trackingService = TrackingService.getInstance();
@@ -100,7 +112,50 @@ public class VisualizationController implements Controller {
         var userPreferences = Preferences.userRoot().node("IGT_Settings");
         var matrixFile = userPreferences.get("visualisationTransformMatrix", "None selected!");
         selectedMatrixFile.setText(Path.of(matrixFile).getFileName().toString());
+
+        predictionHorizonSlider.valueProperty().addListener((observable, oldValue, newValue) -> {
+            if (visualizationManager != null) {
+                visualizationManager.setPredictionHorizon(newValue.doubleValue());
+            }
+        });
+
+        // Restore persisted contact tolerance (mm) and set up the slider.
+        if (contactEpsSlider != null) {
+            double eps = userPreferences.getDouble("contactEpsMm", 0.5);
+            // Keep in sync with VisualizationManager clamp (0..2mm)
+            eps = Math.max(0.0, Math.min(2.0, eps));
+            contactEpsSlider.setValue(eps);
+
+            contactEpsSlider.valueProperty().addListener((obs, oldV, newV) -> {
+                double v = newV == null ? 0.5 : newV.doubleValue();
+                userPreferences.putDouble("contactEpsMm", v);
+                if (visualizationManager != null) {
+                    visualizationManager.setContactEpsMm(v);
+                }
+            });
+        }
+
+        // Show the current prediction visualization scale (render-only).
+        if (predictionScaleLabel != null) {
+            predictionScaleLabel.setText("Predicted trajectory (visual scale ×" +
+                    String.format(java.util.Locale.US, "%.1f", algorithm.PredictionVisualizer.getVisualScaleForUi()) + ")");
+        }
+
+        // Initialize direction stabilization UI.
+        if (directionStabilizationChoice != null) {
+            directionStabilizationChoice.getItems().setAll("off", "soft", "hard");
+            directionStabilizationChoice.setValue("off");
+            directionStabilizationChoice.setDisable(false);
+        }
     }
+
+    @FXML
+    public void togglePrediction() {
+        if (visualizationManager != null) {
+            visualizationManager.setPredictionEnabled(enablePredictionCB.isSelected());
+        }
+    }
+
 
     public void injectStatusLabel(Label statusLabel) {
         this.statusLabel = statusLabel;
@@ -115,6 +170,42 @@ public class VisualizationController implements Controller {
         this.visualizationManager = visualizationManager;
         visualizationManager.setPane(this.scrollPane);
         visualizationManager.setMeshGroup(this.meshGroup);
+        visualizationManager.injectWarningLabel(this.warningLabel);
+
+        // Ensure multi-line debug output is visible.
+        if (this.warningLabel != null) {
+            this.warningLabel.setWrapText(true);
+            // Some layouts clip multi-line labels unless a pref width is set.
+            // Using the current width makes the debug text visible again.
+            this.warningLabel.setMaxWidth(Double.MAX_VALUE);
+        }
+
+        // Sync UI -> current visualizer mode (default comes from system property)
+        if (directionStabilizationChoice != null && visualizationManager != null) {
+            try {
+                String mode = visualizationManager.getPredictionManager()
+                        .getPredictionVisualizer()
+                        .getDirectionStabilizationMode();
+                directionStabilizationChoice.setValue(mode);
+            } catch (Exception ignored) {
+                // Keep default
+            }
+        }
+
+        // Initialize contact eps from slider/preferences.
+        if (contactEpsSlider != null) {
+            visualizationManager.setContactEpsMm(contactEpsSlider.getValue());
+        }
+    }
+
+    @FXML
+    public void onDirectionStabilizationChanged() {
+        if (visualizationManager == null || directionStabilizationChoice == null) return;
+        String v = directionStabilizationChoice.getValue();
+        if (v == null) return;
+
+        // Apply runtime mode (visual-only)
+        visualizationManager.getPredictionManager().getPredictionVisualizer().setDirectionStabilizationMode(v);
     }
 
     public void setVisualizationRunning(Boolean value) {

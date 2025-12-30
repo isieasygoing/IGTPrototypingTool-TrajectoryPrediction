@@ -15,7 +15,9 @@ public class NeedleProjection extends Group {
     /**
      * The length of the needle projection
      */
-    private final int LEN = 100;
+    public static final int DEFAULT_LEN_MM = 100;
+
+    private final int LEN = DEFAULT_LEN_MM;
     /**
      * A box to represent the needle projection
      */
@@ -56,6 +58,14 @@ public class NeedleProjection extends Group {
     }
 
     /**
+     * Returns the current forward direction of the needle in the same parent/world space as the tool position.
+     * This is updated in {@link #rotateMatrix(Matrix3D)}.
+     */
+    public Vector3D getDirection() {
+        return direction;
+    }
+
+    /**
      * Function which determines if the projection intersects with a target, which is represented by a sphere
      * @param target the target, is represented as a sphere
      * @param startPos the starting position of the projection, at the tip of the needle
@@ -77,5 +87,12 @@ public class NeedleProjection extends Group {
         Vector3D o_c = startPos.sub(targetCenter);
         double determinant = Math.pow(direction.dot(o_c), 2) - o_c.dot(o_c) + r*r;
         return determinant >= 0 && targetCenter.distTo(startPos) <= r + LEN;
+    }
+
+    /**
+     * Default length used for the visual projection (in mm). Useful as a default tip offset.
+     */
+    public int getLen() {
+        return LEN;
     }
 }

@@ -456,6 +456,53 @@ public class Quaternion {
     }
 
     /**
+     * Returns the conjugate of this quaternion as a new instance.
+     * The current instance is unaffected.
+     */
+    public Quaternion conjugate() {
+        return new Quaternion(w, -x, -y, -z);
+    }
+
+    /**
+     * Hamilton product (this ⊗ other). Returns the product as a new instance.
+     * The current instance is unaffected.
+     */
+    public Quaternion multiply(Quaternion other) {
+        if (other == null) {
+            throw new IllegalArgumentException("other quaternion must not be null");
+        }
+        // (w1, v1) ⊗ (w2, v2) = (w1*w2 - v1·v2,  w1*v2 + w2*v1 + v1×v2)
+        double w1 = this.w;
+        double x1 = this.x;
+        double y1 = this.y;
+        double z1 = this.z;
+
+        double w2 = other.w;
+        double x2 = other.x;
+        double y2 = other.y;
+        double z2 = other.z;
+
+        double rw = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2;
+        double rx = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2;
+        double ry = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2;
+        double rz = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2;
+
+        return new Quaternion(rw, rx, ry, rz);
+    }
+
+    /**
+     * Returns a normalized copy of this quaternion.
+     * If the norm is zero (degenerate), returns the identity quaternion.
+     */
+    public Quaternion normalized() {
+        double n = Math.sqrt(norm());
+        if (!Double.isFinite(n) || n < 1e-12) {
+            return new Quaternion(1, 0, 0, 0);
+        }
+        return new Quaternion(w / n, x / n, y / n, z / n);
+    }
+
+    /**
      * Helper function to print the values of the quaternion
      */
     public String toString() {

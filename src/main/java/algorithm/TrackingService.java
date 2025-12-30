@@ -17,6 +17,7 @@ public final class TrackingService {
     private DataService dataService;
     private Timeline timeline;
     private final List<TrackingServiceObserver> observers = new ArrayList<>();
+    private final List<Runnable> dataUpdateListeners = new ArrayList<>();
 
     private TrackingService(){}
 
@@ -69,9 +70,19 @@ public final class TrackingService {
      */
     public void changeTimeline(Timeline timeline){
         this.timeline = timeline;
-
-        // Trigger all observers
-        observers.forEach(observer -> observer.onTrackingSourceChanged(false, false, true));
+        for(TrackingServiceObserver observer : observers){
+            observer.onTrackingSourceChanged(trackingDataSource!=null, dataService!=null,timeline!=null);
+        }
+    }
+/*
+    public void registerDataUpdateListener(Runnable listener) {
+        dataUpdateListeners.add(listener);
+    }
+*/
+    public void notifyDataUpdated() {
+        for (Runnable listener : dataUpdateListeners) {
+            listener.run();
+        }
     }
 
     /**
@@ -91,8 +102,8 @@ public final class TrackingService {
     }
 
     /**
-     * Returns the reference to the timeline
-     * @return The currently active timeline
+     * Returns the timeline.
+     * @return The timeline
      */
     public Timeline getTimeline(){
         return timeline;

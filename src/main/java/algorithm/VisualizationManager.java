@@ -103,10 +103,81 @@ public class VisualizationManager {
     private ScrollPane scrollPane;
     private Group meshGroup;
 
+    private final CollisionManager collisionManager = new CollisionManager();
+    private final PredictionManager predictionManager = new PredictionManager();
+
     private boolean flagReloadMatrix = false;
+
+    // Needle tip offset used for collision checking (mm). Keep aligned with the visual needle projection.
+    private static final double TIP_OFFSET_MM = shapes.NeedleProjection.DEFAULT_LEN_MM;
+
+    // Fingerprint of last successfully loaded STL save file, to avoid redundant reloads
+    private String lastStlSaveFingerprint = null;
+
+
+    // Per-tool tip history for "past" line (persists across frames)
+    private final java.util.Map<String, java.util.ArrayDeque<Vector3D>> tipHistoryByTool = new java.util.HashMap<>();
+
+    // Keep a small history window (in seconds). Default 0.5s.
+    private static final double HIST_WINDOW_S = Double.parseDouble(System.getProperty("igt.hist.windowS", "0.5"));
+
+
+    /** Enable/disable verbose multi-line debug output in the panel label. */
+    public void setShowDebugLogs(boolean showDebugLogs) {
+        collisionManager.setShowDebugLogs(showDebugLogs);
+    }
+
+    public boolean isShowDebugLogs() {
+        return collisionManager.isShowDebugLogs();
+    }
+
+    /**
+     * Runtime configurable pre-contact warning margin (in mm).
+     * If the tip is closer than this distance to the organ surface (but not in contact), we show a WARNING.
+     */
+    public void setWarnMarginMm(double mm) {
+        collisionManager.setWarnMarginMm(mm);
+    }
+
+    public double getWarnMarginMm() {
+        return collisionManager.getWarnMarginMm();
+    }
+
+    /**
+     * Runtime configurable numeric tolerance (in mm) to treat a point as touching the mesh surface.
+     * This should stay small (typically 0.3..1.0mm) and exists to absorb tracking/mesh discretization noise.
+     */
+    public void setContactEpsMm(double mm) {
+        collisionManager.setContactEpsMm(mm);
+    }
+
+    public double getContactEpsMm() {
+        return collisionManager.getContactEpsMm();
+    }
+
+    public void setPredictionEnabled(boolean enabled) {
+        predictionManager.setPredictionEnabled(enabled);
+    }
+
+    public boolean isPredictionEnabled() {
+        return predictionManager.isPredictionEnabled();
+    }
+
+    public void setPredictionHorizon(double horizon) {
+        predictionManager.setPredictionHorizon(horizon);
+    }
 
     public void injectStatusLabel(Label statusLabel) {
         this.statusLabel = statusLabel;
+        collisionManager.injectStatusLabel(statusLabel);
+    }
+
+    public void injectWarningLabel(Label warningLabel) {
+        collisionManager.injectWarningLabel(warningLabel);
+    }
+
+    public void injectCollisionStatusBox(javafx.scene.layout.HBox collisionStatusBox) {
+        collisionManager.injectCollisionStatusBox(collisionStatusBox);
     }
 
     /**
@@ -148,6 +219,14 @@ public class VisualizationManager {
         StlMeshImporter importer = new StlMeshImporter();
         try {
             JSONObject jsonSTLModels = util.Persistence.readStlSaveFile();
+
+            // Fingerprint the save content to avoid reloading every frame.
+            String fingerprint = (jsonSTLModels == null) ? null : jsonSTLModels.toString();
+            if (fingerprint != null && fingerprint.equals(lastStlSaveFingerprint) && stlModels != null && !stlModels.isEmpty()) {
+                return;
+            }
+            lastStlSaveFingerprint = fingerprint;
+
             stlModels = new ArrayList<>();
             for (int i = 0; i < jsonSTLModels.length(); i++) {
                 JSONObject jsonSTLModel = jsonSTLModels.getJSONObject("STL " + i);
@@ -166,9 +245,9 @@ public class VisualizationManager {
                             //Rotate the Model by 180 degrees for correct display
                             new Rotate(180, Rotate.X_AXIS)
                     );
-                    logger.log(Level.INFO, "STL file read from: " + jsonSTLModel.get("Path"));
+                    logger.log(Level.FINE, "STL file read from: " + jsonSTLModel.get("Path"));
                 } catch (Exception e) {
-                    logger.log(Level.WARNING, "Last STL File could not be loaded");
+                    logger.log(Level.WARNING, "Last STL File could not be loaded", e);
                     stlModels = null;
                 }
             }
@@ -183,6 +262,11 @@ public class VisualizationManager {
     public void clearSTLModelsAndPaths() {
         stlModels.clear();
         targets.clear();
+        predictionManager.clear();
+        tipHistoryByTool.clear();
+
+        // Reset per-tool collision status UI.
+        collisionManager.clear();
     }
 
     /**
@@ -208,13 +292,13 @@ public class VisualizationManager {
      * @param fileList the file list of models to be loaded
      */
     private void loadNewSTLModel(List<File> fileList) {
-        for (int i = 0; i < fileList.size(); i++) {
+        for (File file : fileList) {
             try {
                 StlMeshImporter importer = new StlMeshImporter();
 
-                importer.read(fileList.get(i));
+                importer.read(file);
                 Mesh mesh = importer.getImport();
-                String name = getSTLName(fileList.get(i));
+                String name = getSTLName(file);
                 STLModel model = new STLModel(new MeshView(mesh), name, "ccccccff", true);
                 model.getMeshView().getTransforms().addAll(
                         //Rotate the Model by 180 degrees for correct display
@@ -276,7 +360,7 @@ public class VisualizationManager {
                     }
                 }
             } catch (ParserConfigurationException | SAXException | IOException e) {
-                e.printStackTrace();
+                logger.log(Level.WARNING, "Error parsing MPS file", e);
             }
         }
     }
@@ -287,29 +371,67 @@ public class VisualizationManager {
      */
     public void visualizeTracking() {
         if (trackingService.getTrackingDataSource() == null) {
-            statusLabel.setText("No Tracking Data Source");
+            if (statusLabel != null) statusLabel.setText("No Tracking Data Source");
             return;
         }
 
         // timeline has not been started in trackingData view
         if (trackingService.getTimeline() == null) {
-            statusLabel.setText("Start Tracking in Tracking Data View first");
+            if (statusLabel != null) statusLabel.setText("Start Tracking in Tracking Data View first");
             return;
         }
-        statusLabel.setText("");
+        // Initialize collision status so the UI is never blank while tracking is running.
+        // This will be overwritten below with the real min distance once measurements are available.
+        // collisionManager.updateWarning("", Double.MAX_VALUE, -1, null, false, false);
 
         // loads the next set of tracking data
         trackingService.getTrackingDataSource().update();
         List<Tool> tools = trackingService.getDataService().loadNextData(1);
 
+        // Keep the footbar labels in sync with active tools
+        collisionManager.updateActiveTools(tools);
+
         for (Tool tool : tools) {
-            if (flagReloadMatrix) {
+            String toolName = tool.getName();
+             if (flagReloadMatrix) {
                 tool.loadTransformationMatrix();
+             }
+             tool.show();
+             tool.checkBounds(stlModels);
+
+            // Always update collision status for the CURRENT tool tip
+            // This restores the previous behavior where the status continuously tracked movement,
+            // even when trajectory prediction is disabled.
+            try {
+                List<Measurement> measurementsNow = tool.getMeasurement();
+                if (measurementsNow != null && !measurementsNow.isEmpty()) {
+                    // Use the actual needle tip for collision checks.
+                    Vector3D tip = tool.getNeedleTipPos(TIP_OFFSET_MM);
+                    ArrayList<Vector3D> currentPath = new ArrayList<>(1);
+                    if (tip != null) {
+                        // --- Persist tip history ---
+                        java.util.ArrayDeque<Vector3D> dq = tipHistoryByTool.computeIfAbsent(toolName, k -> new java.util.ArrayDeque<>());
+                        dq.addLast(tip);
+                        int maxSamples = computeTipHistoryMaxSamples(measurementsNow);
+                        while (dq.size() > maxSamples) dq.removeFirst();
+
+                        currentPath.add(tip);
+                        collisionManager.checkCollisions(toolName, currentPath, stlModels);
+                    } else {
+                        collisionManager.updateWarning(toolName, Double.MAX_VALUE, -1, null, false, false);
+                    }
+                } else {
+                    collisionManager.updateWarning(toolName, Double.MAX_VALUE, -1, null, false, false);
+                }
+            } catch (Exception ignored) {
+                collisionManager.updateWarning(toolName, Double.MAX_VALUE, -1, null, false, false);
             }
-            tool.show();
-            tool.checkBounds(stlModels);
-        }
-        flagReloadMatrix = false;
+         }
+
+         predictionManager.update(tools, collisionManager, stlModels);
+        // NOTE: Do not re-render history here.
+        // PredictionManager/HistoryVisualizer already renders per-tool history. Re-rendering here would overwrite it.
+         flagReloadMatrix = false;
     }
 
     /**
@@ -361,6 +483,9 @@ public class VisualizationManager {
             root.getChildren().add(stlGroup);
         }
 
+        root.getChildren().add(predictionManager.getHistoryVisualizer().getHistoryPathGroup());
+        root.getChildren().add(predictionManager.getPredictionVisualizer().getPredictionPathGroup());
+
         if (targets != null) {
             root.getChildren().addAll(targets);
         }
@@ -404,11 +529,10 @@ public class VisualizationManager {
 
     /**
      * Initiates a new PerspectiveCamera
-     *
-     * @return PerspectiveCamera
      */
     private void initCamera() {
         cameraContainer = new CameraContainer(true);
+        predictionManager.setCameraContainer(cameraContainer);
         Vector3D newPos = new Vector3D(centerX, centerY, centerZ);
         cameraContainer.setPos(newPos);
         cameraContainer.move(new Vector3D(0, 0, -500));
@@ -489,5 +613,16 @@ public class VisualizationManager {
     public void resetView() {
         angleX.set(0);
         angleY.set(0);
+    }
+
+    private int computeTipHistoryMaxSamples(List<Measurement> measurements) {
+        double fallbackDtS = Double.parseDouble(System.getProperty("igt.tracking.dtS", String.valueOf(TrackingTiming.DEFAULT_DT_S)));
+        double dtS = TrackingTiming.estimateDtSeconds(measurements, fallbackDtS);
+        int n = Math.max(3, (int) Math.round(HIST_WINDOW_S / dtS) + 1);
+        return Math.min(160, n);
+    }
+
+    public PredictionManager getPredictionManager() {
+        return predictionManager;
     }
 }

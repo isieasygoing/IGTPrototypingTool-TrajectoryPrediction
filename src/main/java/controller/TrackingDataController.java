@@ -279,6 +279,7 @@ public class TrackingDataController implements Controller {
             }
         }
         visualizationManager.visualizeTracking();
+        trackingService.notifyDataUpdated();
     }
 
     /**
@@ -330,6 +331,3 @@ public class TrackingDataController implements Controller {
         unregisterController();
     }
 }
-
-
-

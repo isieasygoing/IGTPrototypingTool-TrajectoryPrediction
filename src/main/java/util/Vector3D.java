@@ -107,11 +107,22 @@ public class Vector3D {
         }
     }
 
+    public Vector3D crossProduct(Vector3D other) {
+        return new Vector3D(
+            this.getY() * other.getZ() - this.getZ() * other.getY(),
+            this.getZ() * other.getX() - this.getX() * other.getZ(),
+            this.getX() * other.getY() - this.getY() * other.getX()
+        );
+    }
+
+    public double dotProduct(Vector3D other) {
+        return this.getX() * other.getX() + this.getY() * other.getY() + this.getZ() * other.getZ();
+    }
+
     /**
-     * Adds a vector to the current vector
-     * Modifies the current vector
+     * Adds another vector to this vector
      *
-     * @param other the other vector to be added to this one
+     * @param other the other vector
      */
     public void addLocal(Vector3D other) {
         for (int i = 0; i < this.vector.length; i++) {

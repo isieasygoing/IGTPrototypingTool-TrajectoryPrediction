@@ -6,6 +6,7 @@
 <?import javafx.scene.control.ButtonBar?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ColorPicker?>
+<?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
@@ -141,6 +142,37 @@
                               </HBox>
                           </VBox>
                       </TitledPane>
+                      <TitledPane collapsible="false" text="Trajectory Prediction">
+                          <VBox spacing="5.0" fillWidth="true">
+                               <padding>
+                                   <Insets bottom="5.0" left="5.0" right="5.0" top="5.0" />
+                               </padding>
+                               <CheckBox fx:id="enablePredictionCB" text="Enable Prediction" onAction="#togglePrediction"/>
+                               <Label text="Horizon (s):"/>
+                               <Slider fx:id="predictionHorizonSlider" min="0.5" max="3.0" value="1.0" blockIncrement="0.5" majorTickUnit="0.5" showTickMarks="true" showTickLabels="true"/>
+
+                               <Separator minHeight="8" />
+
+                               <Label text="Direction stabilization:"/>
+                               <ChoiceBox fx:id="directionStabilizationChoice" onAction="#onDirectionStabilizationChanged" />
+
+                               <Separator minHeight="8" />
+                               <Label text="Surface contact tolerance (mm):"/>
+                               <Slider fx:id="contactEpsSlider" min="0.0" max="2.0" value="0.5" blockIncrement="0.1" majorTickUnit="0.5" minorTickCount="4" showTickMarks="true" showTickLabels="true"/>
+
+                               <!-- Detailed collision debug output (collapsible). Summary stays in global footbar. -->
+                               <TitledPane text="Collision Debug" collapsible="true" expanded="false">
+                                   <VBox spacing="4.0">
+                                       <padding>
+                                           <Insets bottom="4.0" left="4.0" right="4.0" top="4.0" />
+                                       </padding>
+                                       <Label fx:id="warningLabel" text="" wrapText="true"
+                                              maxWidth="1.7976931348623157E308" maxHeight="1.7976931348623157E308"
+                                              style="-fx-font-family: 'Monospaced'; -fx-font-size: 10px;" />
+                                   </VBox>
+                               </TitledPane>
+                           </VBox>
+                       </TitledPane>
                   </HBox>
               </VBox>
         </SplitPane>
